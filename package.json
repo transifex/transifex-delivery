@@ -55,7 +55,7 @@
     "prom-client": "^15.1.1",
     "rate-limit-redis": "^4.2.0",
     "rate-limiter-flexible": "^4.0.1",
-    "uuid": "^8.3.2",
+    "uuid": "^14.0.0",
     "winston": "^3.13.0",
     "winston-transport": "^4.7.0",
     "yargs": "^17.7.2"
