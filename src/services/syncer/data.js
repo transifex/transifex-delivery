@@ -96,7 +96,8 @@ async function getProjectLanguageTranslations(options, langCode) {
  *     override_tags: <boolean>,
  *     override_occurrences: <boolean>,
  *     keep_translations: <boolean>,
- *     dry_run: <boolean>
+ *     dry_run: <boolean>,
+ *     force_source_update: <boolean>,
  *   },
  * }
  *
@@ -104,10 +105,19 @@ async function getProjectLanguageTranslations(options, langCode) {
  * {
  *   created: <number>,
  *   updated: <number>,
+ *   updated_source: <number>,
+ *   updated_metadata: <number>,
  *   skipped: <number>,
  *   deleted: <number>,
  *   failed: <number>,
  *   errors: [..],
+ *   verbose: {
+ *     created: [..],
+ *     updated: [{ .., changes: [<string>] }],
+ *     skipped: [..],
+ *     deleted: [..],
+ *     failed: [..],
+ *   },
  * }
  */
 async function pushSourceContent(options, payload) {

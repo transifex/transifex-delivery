@@ -130,6 +130,8 @@ async function syncerPush(job) {
       details: {
         created: data.created,
         updated: data.updated,
+        updated_source: data.updated_source,
+        updated_metadata: data.updated_metadata,
         skipped: data.skipped,
         deleted: data.deleted,
         failed: data.failed,
@@ -166,6 +168,8 @@ async function syncerPush(job) {
         details: {
           created: 0,
           updated: 0,
+          updated_source: 0,
+          updated_metadata: 0,
           skipped: 0,
           deleted: 0,
           verbose: {},

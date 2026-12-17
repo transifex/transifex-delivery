@@ -45,35 +45,37 @@ function getDeleteStringPayload(stringId) {
 
 // If the string extracted from the codebase is unknown to Transifex (ie is
 // neither the latest upstream version nor any of the previous revisions), we
-// must update the string on Transifex
-function stringContentChanged(attributes, existingString, revisions) {
+// must update the string on Transifex.
+// When ignoreRevisions is true (e.g. force_source_update), we bypass the
+// revision guard and update whenever the content differs from the current
+// version, regardless of whether it matches a previous revision.
+function stringContentChanged(attributes, existingString, revisions, ignoreRevisions = false) {
+  const contentDiffers = !_.isEqual(attributes.strings, existingString.attributes.strings);
+  if (ignoreRevisions) return contentDiffers;
   return (
-    !_.isEqual(attributes.strings, existingString.attributes.strings)
+    contentDiffers
     && !_.some(
       revisions,
       (revision) => _.isEqual(attributes.strings, revision),
     )
   );
 }
-function stringMetadataChanged(attributes, existingAttributes) {
-  const filteredAttrs = _.filter(
-    PATCH_ATTRIBUTES,
-    (attr) => attr !== 'keep_translations' && !_.isUndefined(attributes[attr]),
+// Return the names of the metadata attributes (eg tags, occurrences) whose
+// pushed value differs from the one on Transifex. An empty list means the
+// metadata is unchanged.
+function stringMetadataChanges(attributes, existingAttributes) {
+  const existing = existingAttributes || {};
+  const normalize = (attr, value) => (
+    attr === 'tags' && _.isEmpty(value) ? undefined : value
   );
-
-  const cleanAttributes = _.pick(attributes, filteredAttrs);
-  const cleanExistingAttributes = _.pick(existingAttributes, filteredAttrs);
-
-  if (_.isEmpty(cleanAttributes.tags)) {
-    delete cleanAttributes.tags;
-  }
-  if (_.isEmpty(cleanExistingAttributes.tags)) {
-    delete cleanExistingAttributes.tags;
-  }
-
-  return !_.isEqual(
-    cleanAttributes,
-    cleanExistingAttributes,
+  return _.filter(
+    PATCH_ATTRIBUTES,
+    (attr) => attr !== 'keep_translations'
+      && !_.isUndefined(attributes[attr])
+      && !_.isEqual(
+        normalize(attr, attributes[attr]),
+        normalize(attr, existing[attr]),
+      ),
   );
 }
 
@@ -81,6 +83,6 @@ module.exports = {
   getPushStringPayload,
   getPatchStringPayload,
   getDeleteStringPayload,
-  stringMetadataChanged,
+  stringMetadataChanges,
   stringContentChanged,
 };
