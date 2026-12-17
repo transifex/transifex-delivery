@@ -1140,6 +1140,93 @@ describe('Push source Content', () => {
     });
   });
 
+  it('should patch source strings in revisions with force_source_update', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(urls.api)
+      .get(urls.source_strings)
+      .reply(200, sourceData);
+    nock(urls.api)
+      .get(urls.source_strings_revisions)
+      .reply(200, {
+        data: [{
+          attributes: { strings: { one: 'Hello', other: 'World' } },
+          relationships: {
+            resource_string: { data: { id: sourceData.data[0].id } },
+          },
+        }],
+        links: {},
+      });
+    let patchBody;
+    nock(urls.api)
+      .patch(`${urls.resource_strings}/${sourceData.data[0].id}`, (body) => {
+        patchBody = body;
+        return true;
+      })
+      .reply(200, { data: [{}] });
+    const result = await transifexData.pushSourceContent(
+      options,
+      {
+        hello_world: {
+          string: '{cnt, plural, one {Hello} other {World}}',
+          meta: {
+            context: 'frontpage:footer:verb',
+            character_limit: 100,
+            tags: ['foo', 'bar'],
+            developer_comment: 'Wrapped in a 30px width div',
+            occurrences: ['/my_project/templates/frontpage/hello.html:30'],
+          },
+        },
+      },
+      { force_source_update: true },
+    );
+    expect(patchBody.data.attributes.strings).to.eql({
+      one: 'Hello',
+      other: 'World',
+    });
+    expect(_.pick(result, ['created', 'updated', 'skipped', 'deleted', 'failed']))
+      .to.eql({
+        created: 0,
+        updated: 1,
+        skipped: 0,
+        deleted: 0,
+        failed: 0,
+      });
+  });
+
+  it('should skip source strings equal to current with force_source_update', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(urls.api)
+      .get(urls.source_strings)
+      .reply(200, sourceData);
+    nock(urls.api)
+      .get(urls.source_strings_revisions)
+      .reply(200, { data: [], links: {} });
+    const result = await transifexData.pushSourceContent(
+      options,
+      {
+        hello_world: {
+          string: '{cnt, plural, one {hello} other {world}}',
+          meta: {
+            context: 'frontpage:footer:verb',
+            character_limit: 100,
+            tags: ['foo', 'bar'],
+            developer_comment: 'Wrapped in a 30px width div',
+            occurrences: ['/my_project/templates/frontpage/hello.html:30'],
+          },
+        },
+      },
+      { force_source_update: true },
+    );
+    expect(_.pick(result, ['created', 'updated', 'skipped', 'deleted', 'failed']))
+      .to.eql({
+        created: 0,
+        updated: 0,
+        skipped: 1,
+        deleted: 0,
+        failed: 0,
+      });
+  });
+
   it('should patch source strings if new with purge', async () => {
     const sourceData = dataHelper.getSourceString();
     nock(urls.api)
