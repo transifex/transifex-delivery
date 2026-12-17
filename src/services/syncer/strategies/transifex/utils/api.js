@@ -312,7 +312,7 @@ async function postSourceContent(token, options) {
   const failedPayloads = [];
 
   for (const originalChunk of chunks) {
-    const cleanChunk = originalChunk.map((p) => _.omit(p, ['metaKey', 'metaAttrs']));
+    const cleanChunk = originalChunk.map((p) => _.omit(p, ['metaKey', 'metaAttrs', 'metaChanges']));
     try {
       logger.info(`POST ${url}`);
       const { data } = await axios.post(url, { data: cleanChunk }, headers);
@@ -351,7 +351,7 @@ async function patchSourceContent(token, options) {
   const failedPayloads = [];
 
   for (const original of payloads) {
-    const clean = _.omit(original, ['metaKey', 'metaAttrs']);
+    const clean = _.omit(original, ['metaKey', 'metaAttrs', 'metaChanges']);
     try {
       logger.info(`PATCH ${url}`);
       const { data } = await axios.patch(
@@ -394,7 +394,7 @@ async function deleteSourceContent(token, options) {
   const failedPayloads = [];
 
   for (const originalChunk of chunks) {
-    const cleanChunk = originalChunk.map((p) => _.omit(p, ['metaKey', 'metaAttrs']));
+    const cleanChunk = originalChunk.map((p) => _.omit(p, ['metaKey', 'metaAttrs', 'metaChanges']));
     try {
       await axios({
         url,
@@ -496,6 +496,7 @@ async function pushSourceContent(token, options) {
   let existingRevisions = {};
   let created = 0;
   let updated = 0;
+  let updatedSource = 0;
   let skipped = 0;
   let deleted = 0;
   let errors = [];
@@ -553,15 +554,29 @@ async function pushSourceContent(token, options) {
     createPayloads.push(payload);
   }
 
-  function preparePayloadForPatch(key, attributes, mustPatchStrings) {
+  function preparePayloadForPatch(key, attributes, changes) {
     const payload = apiPayloads.getPatchStringPayload(
       existingStrings[key].id,
       attributes,
-      mustPatchStrings,
+      changes.includes('strings'),
     );
     payload.metaKey = key;
     payload.metaAttrs = attributes;
+    payload.metaChanges = changes;
     updatePayloads.push(payload);
+  }
+
+  // Verbose entry of an updated string, listing what changed: 'strings'
+  // for the source text, or the names of the changed metadata attributes
+  function toUpdatedVerboseEntry(payload) {
+    return {
+      ...toVerboseEntry(payload.metaKey, payload.metaAttrs),
+      changes: payload.metaChanges,
+    };
+  }
+
+  function countUpdatedSource(payloads) {
+    return _.filter(payloads, (p) => p.metaChanges.includes('strings')).length;
   }
 
   function preparePayloadForDelete(key) {
@@ -661,10 +676,13 @@ async function pushSourceContent(token, options) {
           revisions,
           forceUpdate,
         );
-        const mustPatchMetadata = apiPayloads.stringMetadataChanged(
-          attributes,
-          existingString.attributes,
-        );
+        const changes = [
+          ...(mustPatchStrings ? ['strings'] : []),
+          ...apiPayloads.stringMetadataChanges(
+            attributes,
+            existingString.attributes,
+          ),
+        ];
 
         // Log the organization accessing the revision list
         // This helps us track usage and identify which orgs are actively using it
@@ -676,8 +694,8 @@ async function pushSourceContent(token, options) {
           logger.info(`Accessed revision list, org: ${options.organization_slug}`);
         }
 
-        if (mustPatchStrings || mustPatchMetadata) {
-          preparePayloadForPatch(key, attributes, mustPatchStrings);
+        if (changes.length > 0) {
+          preparePayloadForPatch(key, attributes, changes);
         } else {
           skipped += 1;
           verbose.skipped.push(toVerboseEntry(key, attributes));
@@ -703,13 +721,12 @@ async function pushSourceContent(token, options) {
     deleted += deletePayloads.length;
     created += createPayloads.length;
     updated += updatePayloads.length;
+    updatedSource += countUpdatedSource(updatePayloads);
 
     verbose.created.push(
       ...createPayloads.map((p) => toVerboseEntry(p.metaKey, p.metaAttrs)),
     );
-    verbose.updated.push(
-      ...updatePayloads.map((p) => toVerboseEntry(p.metaKey, p.metaAttrs)),
-    );
+    verbose.updated.push(...updatePayloads.map(toUpdatedVerboseEntry));
     verbose.deleted.push(
       ...deletePayloads.map((p) => toVerboseEntry(p.metaKey, p.metaAttrs)),
     );
@@ -745,12 +762,16 @@ async function pushSourceContent(token, options) {
       payload: updatePayloads,
     });
     updated += (patchedStrings.successPayloads || []).length;
+    updatedSource += countUpdatedSource(patchedStrings.successPayloads);
     errors = _.concat(errors, patchedStrings.errors);
 
     const successUpdated = new Set(patchedStrings.successPayloads || []);
     updatePayloads.forEach((p) => {
-      const entry = toVerboseEntry(p.metaKey, p.metaAttrs);
-      (successUpdated.has(p) ? verbose.updated : verbose.failed).push(entry);
+      if (successUpdated.has(p)) {
+        verbose.updated.push(toUpdatedVerboseEntry(p));
+      } else {
+        verbose.failed.push(toVerboseEntry(p.metaKey, p.metaAttrs));
+      }
     });
 
     // Send for delete translations
@@ -782,6 +803,8 @@ async function pushSourceContent(token, options) {
   return {
     created,
     updated,
+    updated_source: updatedSource,
+    updated_metadata: updated - updatedSource,
     skipped,
     deleted,
     failed:

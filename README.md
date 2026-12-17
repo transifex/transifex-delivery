@@ -269,6 +269,11 @@ Get job status for push source content action:
 - If "status" field is "pending" or "processing", you should check this endpoint again later
 - If "status" field is "failed", then you should check for "errors"
 - If "status" field is "completed", then you should check for "details" and "errors"
+- "updated" counts every updated string. Of those, "updated_source" had their
+  source text changed and "updated_metadata" only had metadata changed (eg new
+  occurrences or tags). Each entry of "details.verbose.updated" has a "changes"
+  list naming what changed: "strings" for the source text, or the metadata
+  attributes ("tags", "occurrences", "developer_comment", "character_limit").
 
 ```
 GET /jobs/content/<id>
@@ -300,6 +305,8 @@ Response body:
     "details": {
       "created": <number>,
       "updated": <number>,
+      "updated_source": <number>,
+      "updated_metadata": <number>,
       "skipped": <number>,
       "deleted": <number>,
       "failed": <number>
@@ -316,6 +323,8 @@ Response body:
     "details": {
       "created": <number>,
       "updated": <number>,
+      "updated_source": <number>,
+      "updated_metadata": <number>,
       "skipped": <number>,
       "deleted": <number>,
       "failed": <number>
