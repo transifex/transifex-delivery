@@ -620,6 +620,9 @@ async function pushSourceContent(token, options) {
   //     + if purge option is false we skip them - leave them be (essentialy
   //       we append to them).
   const common = new Set();
+  // tikogames always updates its strings until it sends force_source_update
+  const forceUpdate = options.organization_slug === 'tikogames'
+    || meta.force_source_update === true;
 
   for (const key in strings) {
     if (Object.prototype.hasOwnProperty.call(strings, key)) {
@@ -652,8 +655,6 @@ async function pushSourceContent(token, options) {
         preparePayloadForPost(attributes, key);
       } else {
         const revisions = existingRevisions[existingString.id] || [];
-        const forceUpdate = options.organization_slug === 'tikogames'
-          || meta.force_source_update === true;
         const mustPatchStrings = apiPayloads.stringContentChanged(
           attributes,
           existingString,
