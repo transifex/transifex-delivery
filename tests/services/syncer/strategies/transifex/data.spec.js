@@ -5,6 +5,7 @@ const _ = require('lodash');
 const { expect } = require('chai');
 const errors = require('../../../../../src/services/syncer/strategies/transifex/utils/errors');
 const transifexData = require('../../../../../src/services/syncer/strategies/transifex/data');
+const transifexApi = require('../../../../../src/services/syncer/strategies/transifex/utils/api');
 const dataHelper = require('./helpers/api');
 const config = require('../../../../../src/config');
 const { getStringFromSourceEntity } = require('../../../../../src/services/syncer/strategies/transifex/utils/transformer');
@@ -454,6 +455,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 2,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 0,
@@ -499,6 +502,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 2,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 0,
@@ -557,6 +562,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 0,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 2,
@@ -629,6 +636,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 1,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 1,
       failed: 0,
@@ -683,6 +692,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 1,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 1,
       deleted: 0,
       failed: 0,
@@ -747,6 +758,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 1,
       updated: 1,
+      updated_source: 0,
+      updated_metadata: 1,
       deleted: 0,
       skipped: 0,
       failed: 0,
@@ -769,6 +782,7 @@ describe('Push source Content', () => {
               '/my_project/templates/frontpage/hello.html:30',
             ],
             string: 'world',
+            changes: ['tags'],
           },
         ],
         skipped: [],
@@ -815,6 +829,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 1,
       updated: 1,
+      updated_source: 1,
+      updated_metadata: 0,
       deleted: 0,
       skipped: 0,
       failed: 0,
@@ -839,6 +855,7 @@ describe('Push source Content', () => {
               '/my_project/templates/frontpage/hello.html:30',
             ],
             string: '{???, plural, one {hello} other {world}}',
+            changes: ['strings', 'tags'],
           },
         ],
       },
@@ -879,6 +896,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 0,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 2,
@@ -945,6 +964,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 0,
       updated: 1,
+      updated_source: 1,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 0,
@@ -960,6 +981,7 @@ describe('Push source Content', () => {
               '/my_project/templates/frontpage/hello.html:30',
             ],
             string: 'World',
+            changes: ['strings'],
           },
         ],
         skipped: [],
@@ -1002,6 +1024,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 0,
       updated: 1,
+      updated_source: 1,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 0,
@@ -1017,6 +1041,7 @@ describe('Push source Content', () => {
               '/my_project/templates/frontpage/hello.html:30',
             ],
             string: 'World',
+            changes: ['strings'],
           },
         ],
         skipped: [],
@@ -1059,6 +1084,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 0,
       updated: 1,
+      updated_source: 1,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 0,
@@ -1074,6 +1101,7 @@ describe('Push source Content', () => {
               '/my_project/templates/frontpage/hello.html:30',
             ],
             string: 'World',
+            changes: ['strings'],
           },
         ],
         skipped: [],
@@ -1117,6 +1145,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 0,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 1,
       deleted: 0,
       failed: 0,
@@ -1138,6 +1168,213 @@ describe('Push source Content', () => {
         updated: [],
       },
     });
+  });
+
+  it('should patch source strings in revisions with force_source_update', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(urls.api)
+      .get(urls.source_strings)
+      .reply(200, sourceData);
+    const revisionsScope = nock(urls.api)
+      .get(urls.source_strings_revisions)
+      .reply(200, {
+        data: [{
+          attributes: { strings: { one: 'Hello', other: 'World' } },
+          relationships: {
+            resource_string: { data: { id: sourceData.data[0].id } },
+          },
+        }],
+        links: {},
+      });
+    let patchBody;
+    nock(urls.api)
+      .patch(`${urls.resource_strings}/${sourceData.data[0].id}`, (body) => {
+        patchBody = body;
+        return true;
+      })
+      .reply(200, { data: [{}] });
+    const result = await transifexData.pushSourceContent(
+      options,
+      {
+        hello_world: {
+          string: '{cnt, plural, one {Hello} other {World}}',
+          meta: {
+            context: 'frontpage:footer:verb',
+            character_limit: 100,
+            tags: ['foo', 'bar'],
+            developer_comment: 'Wrapped in a 30px width div',
+            occurrences: ['/my_project/templates/frontpage/hello.html:30'],
+          },
+        },
+      },
+      { force_source_update: true },
+    );
+    expect(patchBody.data.attributes.strings).to.eql({
+      one: 'Hello',
+      other: 'World',
+    });
+    expect(revisionsScope.isDone()).to.equal(false);
+    expect(result.verbose.updated[0].changes).to.eql(['strings']);
+    expect(_.pick(result, ['created', 'updated', 'skipped', 'deleted', 'failed']))
+      .to.eql({
+        created: 0,
+        updated: 1,
+        skipped: 0,
+        deleted: 0,
+        failed: 0,
+      });
+  });
+
+  it('should skip source strings equal to current with force_source_update', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(urls.api)
+      .get(urls.source_strings)
+      .reply(200, sourceData);
+    nock(urls.api)
+      .get(urls.source_strings_revisions)
+      .reply(200, { data: [], links: {} });
+    const result = await transifexData.pushSourceContent(
+      options,
+      {
+        hello_world: {
+          string: '{cnt, plural, one {hello} other {world}}',
+          meta: {
+            context: 'frontpage:footer:verb',
+            character_limit: 100,
+            tags: ['foo', 'bar'],
+            developer_comment: 'Wrapped in a 30px width div',
+            occurrences: ['/my_project/templates/frontpage/hello.html:30'],
+          },
+        },
+      },
+      { force_source_update: true },
+    );
+    expect(_.pick(result, ['created', 'updated', 'skipped', 'deleted', 'failed']))
+      .to.eql({
+        created: 0,
+        updated: 0,
+        skipped: 1,
+        deleted: 0,
+        failed: 0,
+      });
+  });
+
+  it('should report occurrence-only changes as metadata updates', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(urls.api)
+      .get(urls.source_strings)
+      .reply(200, sourceData);
+    nock(urls.api)
+      .get(urls.source_strings_revisions)
+      .reply(200, { data: [], links: {} });
+    let patchBody;
+    nock(urls.api)
+      .patch(`${urls.resource_strings}/${sourceData.data[0].id}`, (body) => {
+        patchBody = body;
+        return true;
+      })
+      .reply(200, { data: [{}] });
+    const result = await transifexData.pushSourceContent(
+      options,
+      {
+        hello_world: {
+          string: '{cnt, plural, one {hello} other {world}}',
+          meta: {
+            context: 'frontpage:footer:verb',
+            character_limit: 100,
+            tags: ['foo', 'bar'],
+            developer_comment: 'Wrapped in a 30px width div',
+            occurrences: ['/my_project/templates/frontpage/hello.html:31'],
+          },
+        },
+      },
+      { force_source_update: true },
+    );
+    expect(patchBody.data.attributes).to.not.have.property('strings');
+    expect(patchBody.data.attributes.occurrences).to.equal(
+      '/my_project/templates/frontpage/hello.html:30,'
+      + '/my_project/templates/frontpage/hello.html:31',
+    );
+    expect(_.pick(result, ['updated', 'updated_source', 'updated_metadata', 'skipped']))
+      .to.eql({
+        updated: 1,
+        updated_source: 0,
+        updated_metadata: 1,
+        skipped: 0,
+      });
+    expect(result.verbose.updated[0].changes).to.eql(['occurrences']);
+  });
+
+  it('should not count failed patches as updated', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(urls.api)
+      .get(urls.source_strings)
+      .reply(200, sourceData);
+    nock(urls.api)
+      .get(urls.source_strings_revisions)
+      .reply(200, { data: [], links: {} });
+    nock(urls.api)
+      .patch(`${urls.resource_strings}/${sourceData.data[0].id}`)
+      .reply(500, { errors: [{ detail: 'boom' }] });
+    const result = await transifexData.pushSourceContent(
+      options,
+      {
+        hello_world: {
+          string: '{cnt, plural, one {Hello} other {World}}',
+          meta: {
+            context: 'frontpage:footer:verb',
+            character_limit: 100,
+            tags: ['foo', 'bar'],
+            developer_comment: 'Wrapped in a 30px width div',
+            occurrences: ['/my_project/templates/frontpage/hello.html:30'],
+          },
+        },
+      },
+      {},
+    );
+    expect(_.pick(result, ['updated', 'updated_source', 'updated_metadata', 'failed']))
+      .to.eql({
+        updated: 0,
+        updated_source: 0,
+        updated_metadata: 0,
+        failed: 1,
+      });
+    expect(result.verbose.updated).to.eql([]);
+    expect(result.verbose.failed).to.eql([{
+      context: [],
+      key: 'hello_world',
+      occurrences: ['/my_project/templates/frontpage/hello.html:30'],
+      string: 'World',
+    }]);
+  });
+
+  it('should split updated counts on dry run', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(urls.api)
+      .get(urls.source_strings)
+      .reply(200, sourceData);
+    nock(urls.api)
+      .get(urls.source_strings_revisions)
+      .reply(200, { data: [], links: {} });
+    const result = await transifexData.pushSourceContent(
+      options,
+      {
+        hello_world: {
+          string: '{cnt, plural, one {Hello} other {World}}',
+          meta: {
+            context: 'frontpage:footer:verb',
+            character_limit: 100,
+            tags: ['foo', 'bar'],
+            developer_comment: 'Wrapped in a 30px width div',
+            occurrences: ['/my_project/templates/frontpage/hello.html:30'],
+          },
+        },
+      },
+      { dry_run: true },
+    );
+    expect(_.pick(result, ['updated', 'updated_source', 'updated_metadata']))
+      .to.eql({ updated: 1, updated_source: 1, updated_metadata: 0 });
+    expect(result.verbose.updated[0].changes).to.eql(['strings']);
   });
 
   it('should patch source strings if new with purge', async () => {
@@ -1174,6 +1411,8 @@ describe('Push source Content', () => {
     expect(result).to.eql({
       created: 0,
       updated: 1,
+      updated_source: 1,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 0,
@@ -1189,12 +1428,89 @@ describe('Push source Content', () => {
               '/my_project/templates/frontpage/hello.html:30',
             ],
             string: 'World',
+            changes: ['strings'],
           },
         ],
         skipped: [],
         failed: [],
       },
     });
+  });
+});
+
+describe('Push source Content for tikogames', () => {
+  const tikoUrls = _.mapValues(urls, (url) => url.replace(/oslug/g, 'tikogames'));
+  const tikoOptions = (payload) => ({
+    organization_slug: 'tikogames',
+    project_slug: 'pslug',
+    resource_slug: 'rslug',
+    payload,
+    meta: {},
+  });
+  const helloWorld = (string) => ({
+    hello_world: {
+      string,
+      meta: {
+        context: 'frontpage:footer:verb',
+        character_limit: 100,
+        tags: ['foo', 'bar'],
+        developer_comment: 'Wrapped in a 30px width div',
+        occurrences: ['/my_project/templates/frontpage/hello.html:30'],
+      },
+    },
+  });
+
+  beforeEach(async () => {
+    nock(tikoUrls.api)
+      .persist()
+      .get(tikoUrls.resources)
+      .reply(200, { data: [{ attributes: { slug: 'rslug', string_count: '10' } }] });
+  });
+
+  afterEach(async () => {
+    nock.cleanAll();
+  });
+
+  it('should patch strings that differ from current without force_source_update', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(tikoUrls.api)
+      .get(tikoUrls.source_strings)
+      .reply(200, sourceData);
+    const revisionsScope = nock(tikoUrls.api)
+      .get(tikoUrls.source_strings_revisions)
+      .reply(200, { data: [], links: {} });
+    let patchBody;
+    nock(tikoUrls.api)
+      .patch(`${tikoUrls.resource_strings}/${sourceData.data[0].id}`, (body) => {
+        patchBody = body;
+        return true;
+      })
+      .reply(200, { data: [{}] });
+    const result = await transifexApi.pushSourceContent(
+      'sometoken:token',
+      tikoOptions(helloWorld('{cnt, plural, one {Hello} other {World}}')),
+    );
+    expect(revisionsScope.isDone()).to.equal(false);
+    expect(patchBody.data.attributes.strings).to.eql({
+      one: 'Hello',
+      other: 'World',
+    });
+    expect(result.verbose.updated[0].changes).to.eql(['strings']);
+    expect(_.pick(result, ['updated', 'updated_source', 'skipped']))
+      .to.eql({ updated: 1, updated_source: 1, skipped: 0 });
+  });
+
+  it('should skip strings equal to current without force_source_update', async () => {
+    const sourceData = dataHelper.getSourceString();
+    nock(tikoUrls.api)
+      .get(tikoUrls.source_strings)
+      .reply(200, sourceData);
+    const result = await transifexApi.pushSourceContent(
+      'sometoken:token',
+      tikoOptions(helloWorld('{cnt, plural, one {hello} other {world}}')),
+    );
+    expect(_.pick(result, ['updated', 'skipped', 'failed']))
+      .to.eql({ updated: 0, skipped: 1, failed: 0 });
   });
 });
 
@@ -1278,6 +1594,8 @@ describe('Push source Content (per string key strategy)', () => {
     expect(result).to.eql({
       created: 2,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 0,
@@ -1341,6 +1659,8 @@ describe('Push source Content (per string key strategy)', () => {
     expect(result).to.eql({
       created: 0,
       updated: 1,
+      updated_source: 1,
+      updated_metadata: 0,
       skipped: 0,
       deleted: 0,
       failed: 0,
@@ -1356,6 +1676,7 @@ describe('Push source Content (per string key strategy)', () => {
               '/my_project/templates/frontpage/hello.html:30',
             ],
             string: 'World',
+            changes: ['strings'],
           },
         ],
         skipped: [],
@@ -1399,6 +1720,8 @@ describe('Push source Content (per string key strategy)', () => {
     expect(result).to.eql({
       created: 0,
       updated: 0,
+      updated_source: 0,
+      updated_metadata: 0,
       skipped: 1,
       deleted: 0,
       failed: 0,

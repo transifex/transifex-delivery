@@ -203,6 +203,10 @@ if `keep_translations: false` in `meta` object, then delete translations on sour
 
 If `dry_run: true` in `meta` object, then emulate a content push, without doing actual changes.
 
+**Force source update**
+
+If `force_source_update: true` in `meta` object, then update a source string whenever it differs from its current version on Transifex, even if it matches one of the string's previous revisions. A string identical to its current version keeps its source text; metadata changes still apply. Combined with `keep_translations: false`, translations are deleted every time a string is reverted.
+
 ```
 POST /content
 
@@ -230,7 +234,8 @@ Request body:
     "override_tags": <boolean>,
     "override_occurrences": <boolean>,
     "keep_translations": <boolean>,
-    "dry_run": <boolean>
+    "dry_run": <boolean>,
+    "force_source_update": <boolean>
   }
 }
 
@@ -266,6 +271,11 @@ Get job status for push source content action:
 - If "status" field is "pending" or "processing", you should check this endpoint again later
 - If "status" field is "failed", then you should check for "errors"
 - If "status" field is "completed", then you should check for "details" and "errors"
+- "updated" counts every updated string. Of those, "updated_source" had their
+  source text changed and "updated_metadata" only had metadata changed (eg new
+  occurrences or tags). Each entry of "details.verbose.updated" has a "changes"
+  list naming what changed: "strings" for the source text, or the metadata
+  attributes ("tags", "occurrences", "developer_comment", "character_limit").
 
 ```
 GET /jobs/content/<id>
@@ -297,6 +307,8 @@ Response body:
     "details": {
       "created": <number>,
       "updated": <number>,
+      "updated_source": <number>,
+      "updated_metadata": <number>,
       "skipped": <number>,
       "deleted": <number>,
       "failed": <number>
@@ -313,6 +325,8 @@ Response body:
     "details": {
       "created": <number>,
       "updated": <number>,
+      "updated_source": <number>,
+      "updated_metadata": <number>,
       "skipped": <number>,
       "deleted": <number>,
       "failed": <number>

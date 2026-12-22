@@ -341,6 +341,8 @@ describe('POST /content', () => {
         details: {
           created: 2,
           updated: 0,
+          updated_source: 0,
+          updated_metadata: 0,
           skipped: 0,
           deleted: 0,
           failed: 0,
@@ -432,6 +434,8 @@ describe('POST /content', () => {
         details: {
           created: 3,
           updated: 0,
+          updated_source: 0,
+          updated_metadata: 0,
           skipped: 0,
           deleted: 0,
           failed: 0,
@@ -520,6 +524,8 @@ describe('POST /content', () => {
         details: {
           created: 0,
           updated: 0,
+          updated_source: 0,
+          updated_metadata: 0,
           skipped: 0,
           deleted: 0,
           failed: 2,
@@ -599,6 +605,8 @@ describe('POST /content', () => {
         details: {
           created: 1,
           updated: 0,
+          updated_source: 0,
+          updated_metadata: 0,
           deleted: 0,
           skipped: 1,
           failed: 0,
@@ -668,6 +676,8 @@ describe('POST /content', () => {
         details: {
           created: 0,
           updated: 0,
+          updated_source: 0,
+          updated_metadata: 0,
           skipped: 0,
           deleted: 0,
           failed: 0,
@@ -721,6 +731,8 @@ describe('POST /content', () => {
         details: {
           created: 0,
           updated: 0,
+          updated_source: 0,
+          updated_metadata: 0,
           skipped: 0,
           deleted: 0,
           failed: 0,
@@ -789,6 +801,8 @@ describe('POST /content', () => {
         details: {
           created: 0,
           updated: 1,
+          updated_source: 1,
+          updated_metadata: 0,
           skipped: 0,
           deleted: 0,
           failed: 0,
@@ -803,6 +817,7 @@ describe('POST /content', () => {
                   '/my_project/templates/frontpage/hello.html:30',
                 ],
                 string: 'World',
+                changes: ['strings'],
               },
             ],
             skipped: [],
