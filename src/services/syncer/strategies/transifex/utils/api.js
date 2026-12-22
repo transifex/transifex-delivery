@@ -588,6 +588,14 @@ async function pushSourceContent(token, options) {
     deletePayloads.push(payload);
   }
 
+  if (meta.force_source_update === true) {
+    logger.info(`Force source update, org: ${options.organization_slug}`);
+  }
+  // Temporary: treat tikogames as if it sent force_source_update, until it does
+  // Forcing ignores revisions, so they are not fetched below
+  const forceUpdate = options.organization_slug === 'tikogames'
+    || meta.force_source_update === true;
+
   const payloadKeys = _.keys(strings);
   // check for optimal strategy to update content, reducing API calls
   const resource = await getResource(token, options);
@@ -600,13 +608,13 @@ async function pushSourceContent(token, options) {
     if ((resource.string_count / apiUrls.getPageSize()) < payloadKeys.length) {
       [existingStrings, existingRevisions] = await Promise.all([
         getSourceContentMap(token, options),
-        getRevisions(token, options),
+        forceUpdate ? {} : getRevisions(token, options),
       ]);
     } else {
       // ...else fetch details on specific keys we want to upload
       [existingStrings, existingRevisions] = await Promise.all([
         getSourceContentMapOnKeys(token, { ...options, keys: payloadKeys }),
-        getRevisionsOnKeys(token, { ...options, keys: payloadKeys }),
+        forceUpdate ? {} : getRevisionsOnKeys(token, { ...options, keys: payloadKeys }),
       ]);
     }
   } else {
@@ -614,7 +622,7 @@ async function pushSourceContent(token, options) {
     // get all source strings
     [existingStrings, existingRevisions] = await Promise.all([
       getSourceContentMap(token, options),
-      getRevisions(token, options),
+      forceUpdate ? {} : getRevisions(token, options),
     ]);
   }
 
@@ -635,9 +643,6 @@ async function pushSourceContent(token, options) {
   //     + if purge option is false we skip them - leave them be (essentialy
   //       we append to them).
   const common = new Set();
-  // tikogames always updates its strings until it sends force_source_update
-  const forceUpdate = options.organization_slug === 'tikogames'
-    || meta.force_source_update === true;
 
   for (const key in strings) {
     if (Object.prototype.hasOwnProperty.call(strings, key)) {

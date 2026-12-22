@@ -203,8 +203,9 @@ if `keep_translations: false` in `meta` object, then delete translations on sour
 
 If `dry_run: true` in `meta` object, then emulate a content push, without doing actual changes.
 
-**Force update source**
-If `force_source_update: true` in `meta` object, then update a source string whenever it differs from its current version on Transifex, even if it matches one of the string's previous revisions. A string identical to its current version is still skipped.
+**Force source update**
+
+If `force_source_update: true` in `meta` object, then update a source string whenever it differs from its current version on Transifex, even if it matches one of the string's previous revisions. A string identical to its current version keeps its source text; metadata changes still apply. Combined with `keep_translations: false`, translations are deleted every time a string is reverted.
 
 ```
 POST /content
@@ -233,7 +234,8 @@ Request body:
     "override_tags": <boolean>,
     "override_occurrences": <boolean>,
     "keep_translations": <boolean>,
-    "dry_run": <boolean>
+    "dry_run": <boolean>,
+    "force_source_update": <boolean>
   }
 }
 
