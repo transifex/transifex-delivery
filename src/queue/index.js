@@ -38,7 +38,14 @@ const MAX_JOB_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
  * - If a job with this jobId exists:
  *    - If older than MAX_JOB_AGE_MS,
  *      treat it as "zombie/stalled-like", remove it, and create a new job.
+ *    - If it has no timestamp, treat it as orphaned, remove it, and create a
+ *      new job. Bull always stores a timestamp when adding a job, but a worker
+ *      that lost its lock may write failure details after another worker has
+ *      completed and deleted the job. That leaves a job that is in no list, so
+ *      it never runs, yet blocks any new job with the same jobId.
  *    - Otherwise, reuse the existing job (no new job is created).
+ * - Bull refuses to remove a job locked by an active worker, so running jobs
+ *   are never removed.
  *
  * @param {String} jobId
  * @param {Object} payload
@@ -53,14 +60,12 @@ async function addJob(jobId, payload) {
     const now = Date.now();
     const ageMs = createdAt ? (now - createdAt) : null;
 
-    const shouldRemove = (
-      ageMs !== null && ageMs > MAX_JOB_AGE_MS
-    );
+    const shouldRemove = ageMs === null || ageMs > MAX_JOB_AGE_MS;
     if (shouldRemove) {
       logger.info(
-        `[queue] Existing job considered zombie (too old): ${jobId},
+        `[queue] Existing job considered zombie (${ageMs === null ? 'no timestamp' : 'too old'}): ${jobId},
         state: ${state}, createdAt: ${createdAt}, ageMs: ${ageMs},
-        maxAgeMs: ${ageMs}`,
+        maxAgeMs: ${MAX_JOB_AGE_MS}`,
       );
       try {
         await existing.remove();
